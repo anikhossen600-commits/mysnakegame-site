@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>সাপ গেম - Smooth 2D Snake & Online Leaderboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Hind Siliguri for clean Bengali + Inter fallback -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body {
+            background: radial-gradient(circle at top, #064e3b 0%, #022c22 45%, #020617 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+        .canvas-glow {
+            box-shadow:
+                0 0 0 2px rgba(16, 185, 129, 0.28),
+                0 22px 48px -12px rgba(0, 0, 0, 0.8),
+                inset 0 0 32px rgba(0, 0, 0, 0.45);
+        }
+        .btn-bounce {
+            transition: transform 0.1s ease, filter 0.15s ease, background-color 0.15s ease;
+            pointer-events: auto;
+            touch-action: manipulation;
+        }
+        .btn-bounce:active {
+            transform: scale(0.93);
+        }
+        .dpad-btn {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 1px solid rgba(52, 211, 153, 0.25);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            pointer-events: auto;
+            touch-action: manipulation;
+        }
+        .btn-bounce:active {
+            transform: scale(0.93);
+        }
+        .dpad-btn {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 1px solid rgba(52, 211, 153, 0.25);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        .dpad-btn:active {
+            background: linear-gradient(145deg, #059669, #047857);
+            transform: scale(0.92);
+        }
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-5px, 2px); }
+            40% { transform: translate(5px, -2px); }
+            60% { transform: translate(-4px, -2px); }
+            80% { transform: translate(4px, 2px); }
+        }
+        .shake-hit {
+            animation: shake 0.35s ease;
+        }
+        /* Subtle custom scrollbar for leaderboard */
+        .lb-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .lb-scroll::-webkit-scrollbar-thumb {
+            background: rgba(16, 185, 129, 0.35);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 flex flex-col items-center justify-center p-3 sm:p-5">
+
+    <!-- Responsive Two-Column Layout on PC, Stacked on Mobile -->
+    <div class="w-full max-w-4xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 lg:gap-6">
+
+        <!-- LEFT: Main Game Card -->
+        <div class="w-full max-w-md flex flex-col gap-3">
+
+            <!-- Header -->
+            <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-600 flex items-center justify-center text-2xl shadow-lg shadow-emerald-600/30">
+                        🐍
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold leading-tight text-emerald-300 tracking-wide">সাপ গেম</h1>
+                        <p class="text-[11px] text-emerald-100/70 -mt-0.5">আপেল খাও, লম্বা হও, সেরা হও!</p>
+                    </div>
+                </div>
+
+                <!-- Top Action Controls: Solid Wall Badge & Sound -->
+                <div class="flex items-center gap-1.5">
+                    <div title="দেয়াল সবসময় বন্ধ থাকবে"
+                        class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-rose-500/35 text-xs font-semibold text-rose-200">
+                        <span>🧱</span>
+                        <span>দেয়াল বন্ধ</span>
+                    </div>
+                    <button type="button" id="muteBtn" title="সাউন্ড চালু/বন্ধ"
+                        class="btn-bounce relative z-20 w-9 h-9 rounded-xl bg-slate-900/90 border border-emerald-500/30 flex items-center justify-center text-base hover:bg-slate-800">
+                        <span id="muteIcon">🔊</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scoreboard -->
+            <div class="grid grid-cols-3 gap-2">
+                <div class="bg-slate-950/75 border border-emerald-500/20 rounded-2xl p-2 text-center">
+                    <div class="text-[11px] text-emerald-200/75 font-medium">🍎 স্কোর</div>
+                    <div id="scoreDisplay" class="text-xl sm:text-2xl font-bold text-emerald-400">0</div>
+                </div>
+                <div class="bg-slate-950/75 border border-amber-500/20 rounded-2xl p-2 text-center">
+                    <div class="text-[11px] text-amber-200/75 font-medium">🏆 সেরা স্কোর</div>
+                    <div id="highScoreDisplay" class="text-xl sm:text-2xl font-bold text-amber-400">0</div>
+                </div>
+                <div class="bg-slate-950/75 border border-sky-500/20 rounded-2xl p-2 text-center">
+                    <div class="text-[11px] text-sky-200/75 font-medium">⚡ স্পিড লেভেল</div>
+                    <div id="levelDisplay" class="text-xl sm:text-2xl font-bold text-sky-400">1</div>
+                </div>
+            </div>
+
+            <!-- Speed Progress Bar & Player Name Quick Bar -->
+            <div class="flex items-center justify-between gap-2 bg-slate-950/75 border border-emerald-500/20 rounded-2xl px-3 py-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-xs text-emerald-300 font-semibold shrink-0">👤 নাম:</span>
+                    <button type="button" id="editNameBtn" title="নাম পরিবর্তন করো"
+                        class="btn-bounce relative z-20 truncate text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded-xl flex items-center gap-1">
+                        <span id="playerNameBadge" class="truncate max-w-[115px]">খেলোয়াড়</span>
+                        <span class="text-[10px] opacity-80">✏️</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span id="speedMultiplierLabel" class="text-[11px] font-semibold text-sky-300">1.0x</span>
+                    <button type="button" id="pauseBtn" title="বিরতি / চালু (Space বা P)"
+                        class="btn-bounce relative z-20 px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 border border-slate-700">
+                        ⏸️
+                    </button>
+                    <button type="button" id="restartTopBtn" title="নতুন করে শুরু"
+                        class="btn-bounce relative z-20 px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-sky-300 border border-slate-700">
+                        🔄
+                    </button>
+                </div>
+            </div>
+
+            <!-- Game Board Container -->
+            <div id="boardContainer" class="relative w-full aspect-square rounded-3xl overflow-hidden canvas-glow bg-[#0b1f17] ring-2 ring-emerald-400/50">
+                <canvas id="gameCanvas" class="block w-full h-full"></canvas>
+
+                <!-- Start Overlay -->
+                <div id="startOverlay" class="absolute inset-0 bg-slate-950/78 backdrop-blur-[3px] flex flex-col items-center justify-center p-5 text-center z-10">
+                    <div class="text-5xl mb-2 animate-bounce">🐍</div>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-emerald-300 mb-1">সাপ গেমে স্বাগতম!</h2>
+                    <p class="text-xs sm:text-sm text-emerald-100/80 mb-4 max-w-[270px]">
+                        প্রতিটি আপেল খেলে সাপ বড় হবে এবং গতি আস্তে আস্তে বাড়বে। নিজের শরীরে কামড় লাগলে গেম ওভার!
+                    </p>
+
+                    <!-- Name Input before Starting -->
+                    <div class="w-full max-w-[240px] mb-3">
+                        <input id="playerNameInput" type="text" maxlength="16" placeholder="তোমার নাম লেখো..."
+                            class="w-full text-center text-sm font-semibold px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-emerald-500/40 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                    </div>
+
+                    <button type="button" id="startBtn" class="btn-bounce relative z-20 w-full max-w-[240px] py-3 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-bold text-lg shadow-xl shadow-emerald-600/35 flex items-center justify-center gap-2">
+                        <span>🎮</span> খেলুন
+                    </button>
+                    <p class="text-[11px] text-slate-300/75 mt-3.5">
+                        PC: Arrow / WASD &nbsp;|&nbsp; Space/P: পজ &nbsp;|&nbsp; মোবাইল: সোয়াইপ বা বাটন
+                    </p>
+                </div>
+
+                <!-- Pause Overlay -->
+                <div id="pauseOverlay" class="hidden absolute inset-0 bg-slate-950/72 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center z-10">
+                    <div class="text-5xl mb-2">⏸️</div>
+                    <h2 class="text-2xl font-bold text-amber-300 mb-4">গেম পজ আছে</h2>
+                    <button type="button" id="resumeBtn" class="btn-bounce relative z-20 py-3 px-8 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-base shadow-lg">
+                        ▶️ আবার চালু করো
+                    </button>
+                </div>
+
+                <!-- Game Over Overlay -->
+                <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
+                    <div class="text-5xl mb-1">😵</div>
+                    <h2 class="text-3xl font-bold text-rose-400 mb-1">গেম ওভার!</h2>
+                    <p id="gameOverReason" class="text-xs sm:text-sm text-slate-300 mb-4">নিজের শরীরে কামড় লেগেছে!</p>
+
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="bg-slate-900 border border-slate-700 rounded-2xl px-4 py-2">
+                            <div class="text-[11px] text-slate-400">তোমার স্কোর</div>
+                            <div id="finalScore" class="text-2xl font-bold text-emerald-400">0</div>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-700 rounded-2xl px-4 py-2">
+                            <div class="text-[11px] text-slate-400">সেরা স্কোর</div>
+                            <div id="finalHighScore" class="text-2xl font-bold text-amber-400">0</div>
+                        </div>
+                    </div>
+
+                    <p id="scoreSaveStatus" class="text-[11px] text-emerald-300/90 mb-3 h-4"></p>
+
+                    <button type="button" id="restartBtn" class="btn-bounce relative z-20 w-full max-w-[220px] py-3 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-bold text-lg shadow-xl shadow-emerald-600/35 flex items-center justify-center gap-2">
+                        <span>🔄</span> আবার খেলুন
+                    </button>
+                    <p class="text-[11px] text-slate-400 mt-2">PC-তে <span class="text-slate-200 font-semibold">Enter</span> চাপলেও আবার শুরু হবে</p>
+                </div>
+
+                <!-- Edit Name Modal -->
+                <div id="nameModal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+                    <div class="text-3xl mb-2">✏️</div>
+                    <h3 class="text-xl font-bold text-emerald-300 mb-3">তোমার নাম পরিবর্তন করো</h3>
+                    <input id="modalNameInput" type="text" maxlength="16" placeholder="তোমার নাম লেখো..."
+                        class="w-full max-w-[230px] text-center text-sm font-semibold px-4 py-2.5 rounded-2xl bg-slate-900 border border-emerald-500/40 text-white focus:outline-none focus:ring-2 focus:ring-emerald-400 mb-3" />
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="saveNameBtn" class="btn-bounce relative z-30 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-bold">সেভ করো</button>
+                        <button type="button" id="cancelNameBtn" class="btn-bounce relative z-30 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold">বাতিল</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mobile On-Screen D-Pad Controls (Hidden on Large PC screens to keep UI clean) -->
+            <div class="flex lg:hidden flex-col items-center gap-1.5 pt-1 relative z-20">
+                <button type="button" data-dir="up" aria-label="Up" class="dpad-btn btn-bounce w-16 h-12 rounded-2xl flex items-center justify-center text-emerald-300 text-xl font-bold">
+                    ▲
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" data-dir="left" aria-label="Left" class="dpad-btn btn-bounce w-16 h-12 rounded-2xl flex items-center justify-center text-emerald-300 text-xl font-bold">
+                        ◀
+                    </button>
+                    <button type="button" data-dir="down" aria-label="Down" class="dpad-btn btn-bounce w-16 h-12 rounded-2xl flex items-center justify-center text-emerald-300 text-xl font-bold">
+                        ▼
+                    </button>
+                    <button type="button" data-dir="right" aria-label="Right" class="dpad-btn btn-bounce w-16 h-12 rounded-2xl flex items-center justify-center text-emerald-300 text-xl font-bold">
+                        ▶
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: Global Leaderboard Panel -->
+        <div class="w-full max-w-md lg:w-80 bg-slate-950/75 border border-emerald-500/25 rounded-3xl p-4 flex flex-col gap-3 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">🌍</span>
+                    <div>
+                        <h2 class="text-base font-bold text-emerald-300 leading-tight">গ্লোবাল লিডারবোর্ড (সেরা ১০)</h2>
+                        <p id="lbStatusText" class="text-[11px] text-slate-400">অনলাইনে সংযুক্ত হচ্ছে...</p>
+                    </div>
+                </div>
+                <span id="onlineDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" title="কানেকশন স্ট্যাটাস"></span>
+            </div>
+
+            <!-- Leaderboard List -->
+            <div id="leaderboardList" class="lb-scroll flex flex-col gap-1.5 max-h-[340px] overflow-y-auto pr-1">
+                <div class="text-center text-xs text-slate-400 py-8">স্কোর লোড হচ্ছে...</div>
+            </div>
+
+            <!-- PC Keyboard Shortcuts Hint (Desktop) -->
+            <div class="hidden lg:block border-t border-slate-800 pt-2.5 text-[11px] text-slate-400 space-y-1">
+                <div class="font-semibold text-emerald-300/90">⌨️ PC কন্ট্রোল:</div>
+                <div class="flex justify-between"><span>চলাচল:</span><span class="text-slate-200 font-medium">Arrow / WASD</span></div>
+                <div class="flex justify-between"><span>পজ / চালু:</span><span class="text-slate-200 font-medium">Space বা P</span></div>
+                <div class="flex justify-between"><span>আবার খেলুন:</span><span class="text-slate-200 font-medium">Enter</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Game Script (ES Module for Firebase Firestore) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /* =========================================================
+           1. DOM REFERENCES & CONSTANTS
+           ========================================================= */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const boardContainer = document.getElementById('boardContainer');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const speedMultiplierLabel = document.getElementById('speedMultiplierLabel');
+
+        const startOverlay = document.getElementById('startOverlay');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const gameOverReason = document.getElementById('gameOverReason');
+        const finalScore = document.getElementById('finalScore');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const scoreSaveStatus = document.getElementById('scoreSaveStatus');
+
+        const playerNameInput = document.getElementById('playerNameInput');
+        const playerNameBadge = document.getElementById('playerNameBadge');
+        const editNameBtn = document.getElementById('editNameBtn');
+        const nameModal = document.getElementById('nameModal');
+        const modalNameInput = document.getElementById('modalNameInput');
+        const saveNameBtn = document.getElementById('saveNameBtn');
+        const cancelNameBtn = document.getElementById('cancelNameBtn');
+
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resumeBtn = document.getElementById('resumeBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const restartTopBtn = document.getElementById('restartTopBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+
+        const leaderboardList = document.getElementById('leaderboardList');
+        const lbStatusText = document.getElementById('lbStatusText');
+        const onlineDot = document.getElementById('onlineDot');
+
+        const GRID_COUNT = 16;
+        // Progressive speed settings (cells per second)
+        const BASE_SPEED_CPS = 4.2;      // Relaxed, smooth starting speed
+        const SPEED_INCREMENT_CPS = 0.22; // Gentle increase per apple eaten
+        const MAX_SPEED_CPS = 11.5;      // Fun upper cap
+
+        /* =========================================================
+           2. FIREBASE ONLINE LEADERBOARD SETUP (Graceful Fallback)
+           ========================================================= */
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isOnlineLeaderboardReady = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sap-game-default';
+
+        let playerName = localStorage.getItem('sap_game_player_name') || '';
+        if (!playerName) {
+            playerName = 'সাপুড়ে_' + Math.floor(100 + Math.random() * 899);
+        }
+        playerNameInput.value = playerName;
+        playerNameBadge.textContent = playerName;
+
+        let localHighScore = Number(localStorage.getItem('sap_game_highscore') || 0);
+        highScoreDisplay.textContent = localHighScore;
+
+        function setStatusUI(text, colorClass) {
+            lbStatusText.textContent = text;
+            onlineDot.className = `w-2.5 h-2.5 rounded-full ${colorClass}`;
+        }
+
+        function renderLeaderboard(entries) {
+            if (!entries || entries.length === 0) {
+                leaderboardList.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">এখনও কোনো স্কোর নেই। প্রথম হও! 🐍</div>`;
+                return;
+            }
+            const medals = ['🥇', '🥈', '🥉'];
+            leaderboardList.innerHTML = entries.slice(0, 10).map((entry, idx) => {
+                const isMe = currentUser && entry.uid === currentUser.uid;
+                const rankBadge = idx < 3
+                    ? `<span class="text-base">${medals[idx]}</span>`
+                    : `<span class="text-xs font-bold text-slate-400 w-5 text-center">${idx + 1}</span>`;
+                return `
+                    <div class="flex items-center justify-between px-3 py-2 rounded-2xl border ${isMe ? 'bg-emerald-950/70 border-emerald-400/50' : 'bg-slate-900/75 border-slate-800/80'}">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-6 flex items-center justify-center shrink-0">${rankBadge}</div>
+                            <span class="text-sm font-semibold truncate ${isMe ? 'text-emerald-300' : 'text-slate-100'}">${escapeHtml(entry.name || 'অজানা')}</span>
+                        </div>
+                        <span class="text-sm font-bold ${idx === 0 ? 'text-amber-400' : 'text-emerald-400'} shrink-0 ml-2">${entry.score}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    setStatusUI('অফলাইন মোড (লোকাল স্কোর)', 'bg-slate-400');
+                    renderLeaderboard([{ name: playerName, score: localHighScore, uid: 'local' }].filter(e => e.score > 0));
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                isOnlineLeaderboardReady = true;
+                setStatusUI('লাইভ অনলাইন লিডারবোর্ড', 'bg-emerald-400');
+
+                // Strict Rule 1 path & Rule 2 simple collection query
+                const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'snake_leaderboard');
+                onSnapshot(scoresCol, (snapshot) => {
+                    const list = [];
+                    snapshot.forEach(d => {
+                        const data = d.data();
+                        if (typeof data.score === 'number') {
+                            list.push({ id: d.id, uid: data.uid || d.id, name: data.name || 'খেলোয়াড়', score: data.score });
+                        }
+                    });
+                    // Sort descending in JS memory (no orderBy index required)
+                    list.sort((a, b) => b.score - a.score);
+                    renderLeaderboard(list);
+                }, (err) => {
+                    console.warn('Leaderboard snapshot error:', err);
+                    setStatusUI('অফলাইন মোড (লোকাল স্কোর)', 'bg-amber-400');
+                });
+            } catch (e) {
+                console.warn('Firebase init failed:', e);
+                setStatusUI('অফলাইন মোড (লোকাল স্কোর)', 'bg-slate-400');
+                renderLeaderboard([{ name: playerName, score: localHighScore, uid: 'local' }].filter(e => e.score > 0));
+            }
+        }
+
+        async function submitHighScoreToLeaderboard(newScore) {
+            if (newScore <= 0) return;
+            if (!isOnlineLeaderboardReady || !currentUser || !db) {
+                scoreSaveStatus.textContent = 'লোকাল সেরা স্কোর সেভ হয়েছে ✅';
+                return;
+            }
+            try {
+                scoreSaveStatus.textContent = 'লিডারবোর্ডে সেভ হচ্ছে...';
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'snake_leaderboard', currentUser.uid);
+                await setDoc(docRef, {
+                    uid: currentUser.uid,
+                    name: playerName,
+                    score: newScore,
+                    updatedAt: Date.now()
+                }, { merge: true });
+                scoreSaveStatus.textContent = 'অনলাইন লিডারবোর্ডে আপডেট হয়েছে! 🎉';
+            } catch (e) {
+                console.warn('Score submit failed:', e);
+                scoreSaveStatus.textContent = 'লোকাল সেরা স্কোর সেভ হয়েছে ✅';
+            }
+        }
+
+        /* =========================================================
+           3. GAME STATE (WITH SMOOTH INTERPOLATION)
+           ========================================================= */
+        let cellSize = 24;
+        // Grid positions (current step) & previous positions (for silky 60fps gliding)
+        let snake = [];
+        let prevSnake = [];
+        let moveProgress = 1; // 0 -> 1 smoothly interpolated each frame
+
+        let dir = { x: 1, y: 0 };
+        let inputQueue = []; // Input buffer so fast turns never get dropped
+        let apple = { x: 10, y: 8 };
+
+        let score = 0;
+        let applesEaten = 0;
+        let level = 1;
+        let currentSpeedCps = BASE_SPEED_CPS;
+        const wrapWalls = false; // Solid walls always ON
+        let isMuted = false;
+
+        let isRunning = false;
+        let isPaused = false;
+        let isGameOver = false;
+
+        let lastFrameTime = 0;
+        let applePulse = 0;
+        let tongueTimer = 0;
+        let particles = [];
+
+        /* =========================================================
+           4. WEB AUDIO API SOUND EFFECTS
+           ========================================================= */
+        let audioCtx = null;
+
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playEatSound() {
+            if (isMuted) return;
+            try {
+                ensureAudioContext();
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(500, now);
+                osc.frequency.exponentialRampToValueAtTime(920, now + 0.08);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            } catch (e) {}
+        }
+
+        function playGameOverSound() {
+            if (isMuted) return;
+            try {
+                ensureAudioContext();
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(270, now);
+                osc.frequency.exponentialRampToValueAtTime(70, now + 0.4);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            } catch (e) {}
+        }
+
+        /* =========================================================
+           5. RESPONSIVE CANVAS SIZING
+           ========================================================= */
+        function resizeCanvas() {
+            const rect = boardContainer.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cellSize = rect.width / GRID_COUNT;
+            draw(0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        /* =========================================================
+           6. GAME LOGIC & PROGRESSIVE SPEED
+           ========================================================= */
+        function updateSpeedUI() {
+            currentSpeedCps = Math.min(MAX_SPEED_CPS, BASE_SPEED_CPS + applesEaten * SPEED_INCREMENT_CPS);
+            level = Math.floor(applesEaten / 3) + 1;
+            levelDisplay.textContent = level;
+            const multiplier = (currentSpeedCps / BASE_SPEED_CPS).toFixed(1);
+            speedMultiplierLabel.textContent = `${multiplier}x`;
+        }
+
+        function resetGame() {
+            const midY = Math.floor(GRID_COUNT / 2);
+            snake = [
+                { x: 6, y: midY },
+                { x: 5, y: midY },
+                { x: 4, y: midY },
+                { x: 3, y: midY }
+            ];
+            prevSnake = snake.map(s => ({ x: s.x, y: s.y }));
+            moveProgress = 0;
+
+            dir = { x: 1, y: 0 };
+            inputQueue = [];
+            score = 0;
+            applesEaten = 0;
+            particles = [];
+            isGameOver = false;
+            isPaused = false;
+            scoreSaveStatus.textContent = '';
+
+            scoreDisplay.textContent = score;
+            updateSpeedUI();
+            spawnApple();
+        }
+
+        function applyPlayerName(rawName) {
+            const clean = (rawName || '').trim().slice(0, 16);
+            if (clean) {
+                playerName = clean;
+                localStorage.setItem('sap_game_player_name', playerName);
+                playerNameBadge.textContent = playerName;
+                playerNameInput.value = playerName;
+            }
+        }
+
+        function startGame() {
+            applyPlayerName(playerNameInput.value);
+            ensureAudioContext();
+            resetGame();
+            isRunning = true;
+            startOverlay.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            pauseBtn.textContent = '⏸️';
+        }
+
+        function togglePause() {
+            if (!isRunning || isGameOver) return;
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseOverlay.classList.remove('hidden');
+                pauseBtn.textContent = '▶️';
+            } else {
+                pauseOverlay.classList.add('hidden');
+                pauseBtn.textContent = '⏸️';
+            }
+        }
+
+        function triggerGameOver(reasonText) {
+            isRunning = false;
+            isGameOver = true;
+            playGameOverSound();
+
+            // Hit shake effect
+            boardContainer.classList.remove('shake-hit');
+            void boardContainer.offsetWidth;
+            boardContainer.classList.add('shake-hit');
+
+            if (score > localHighScore) {
+                localHighScore = score;
+                localStorage.setItem('sap_game_highscore', String(localHighScore));
+                highScoreDisplay.textContent = localHighScore;
+                submitHighScoreToLeaderboard(localHighScore);
+            } else {
+                scoreSaveStatus.textContent = '';
+            }
+
+            gameOverReason.textContent = reasonText;
+            finalScore.textContent = score;
+            finalHighScore.textContent = localHighScore;
+            gameOverOverlay.classList.remove('hidden');
+        }
+
+        function spawnApple() {
+            const openCells = [];
+            for (let y = 0; y < GRID_COUNT; y++) {
+                for (let x = 0; x < GRID_COUNT; x++) {
+                    if (!snake.some(s => s.x === x && s.y === y)) {
+                        openCells.push({ x, y });
+                    }
+                }
+            }
+            if (openCells.length > 0) {
+                apple = openCells[Math.floor(Math.random() * openCells.length)];
+            }
+        }
+
+        function spawnEatParticles(gridX, gridY) {
+            const cx = (gridX + 0.5) * cellSize;
+            const cy = (gridY + 0.5) * cellSize;
+            for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+                const speed = 1.2 + Math.random() * 2.5;
+                particles.push({
+                    x: cx,
+                    y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    color: i % 2 === 0 ? '#f43f5e' : '#fbbf24'
+                });
+            }
+        }
+
+        function stepTick() {
+            // Save previous positions for smooth interpolation
+            prevSnake = snake.map(s => ({ x: s.x, y: s.y }));
+
+            // Pop next buffered valid direction
+            while (inputQueue.length > 0) {
+                const candidate = inputQueue.shift();
+                if (candidate.x !== -dir.x || candidate.y !== -dir.y) {
+                    dir = candidate;
+                    break;
+                }
+            }
+
+            const head = snake[0];
+            let newX = head.x + dir.x;
+            let newY = head.y + dir.y;
+
+            // Wall handling: Solid walls always ON
+            if (newX < 0 || newX >= GRID_COUNT || newY < 0 || newY >= GRID_COUNT) {
+                triggerGameOver('দেয়ালে ধাক্কা লেগেছে!');
+                return;
+            }
+
+            // Self collision check
+            const hitSelf = snake.some((seg, idx) => idx !== snake.length - 1 && seg.x === newX && seg.y === newY);
+            if (hitSelf) {
+                triggerGameOver('নিজের শরীরে কামড় লেগেছে!');
+                return;
+            }
+
+            snake.unshift({ x: newX, y: newY });
+
+            if (newX === apple.x && newY === apple.y) {
+                score += 10;
+                applesEaten += 1;
+                scoreDisplay.textContent = score;
+                updateSpeedUI();
+
+                if (score > localHighScore) {
+                    localHighScore = score;
+                    localStorage.setItem('sap_game_highscore', String(localHighScore));
+                    highScoreDisplay.textContent = localHighScore;
+                }
+                playEatSound();
+                spawnEatParticles(apple.x, apple.y);
+                spawnApple();
+                // Keep tail aligned for smooth growth
+                prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
+            } else {
+                snake.pop();
+            }
+        }
+
+        /* =========================================================
+           7. ULTRA-SMOOTH 60 FPS RENDERING
+           ========================================================= */
+        function drawBoard() {
+            for (let y = 0; y < GRID_COUNT; y++) {
+                for (let x = 0; x < GRID_COUNT; x++) {
+                    ctx.fillStyle = (x + y) % 2 === 0 ? '#0d2b20' : '#0a2219';
+                    ctx.fillRect(x * cellSize, y * cellSize, cellSize + 0.5, cellSize + 0.5);
+                }
+            }
+        }
+
+        function drawApple() {
+            const cx = (apple.x + 0.5) * cellSize;
+            const cy = (apple.y + 0.5) * cellSize;
+            const pulse = 1 + Math.sin(applePulse * 4.5) * 0.065;
+            const r = cellSize * 0.36 * pulse;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.85, r * 0.72, r * 0.28, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle red glow
+            const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.45);
+            glow.addColorStop(0, 'rgba(244, 63, 94, 0.32)');
+            glow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Glossy red apple body
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, '#fb7185');
+            grad.addColorStop(0.45, '#e11d48');
+            grad.addColorStop(1, '#881337');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, r * 0.08, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Shine highlight
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.35, -r * 0.22, r * 0.24, r * 0.13, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Stem
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = Math.max(2, cellSize * 0.09);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.72);
+            ctx.quadraticCurveTo(r * 0.15, -r * 1.15, r * 0.3, -r * 1.18);
+            ctx.stroke();
+
+            // Green leaf
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.ellipse(r * 0.34, -r * 0.88, r * 0.32, r * 0.16, -0.45, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function getInterpolatedPoints() {
+            const t = isRunning && !isGameOver ? moveProgress : 1;
+            const pts = [];
+            for (let i = 0; i < snake.length; i++) {
+                const curr = snake[i];
+                const prev = prevSnake[i] || curr;
+                let gx = curr.x;
+                let gy = curr.y;
+
+                // Only interpolate if not wrapping across the screen edge
+                if (Math.abs(curr.x - prev.x) <= 1 && Math.abs(curr.y - prev.y) <= 1) {
+                    gx = prev.x + (curr.x - prev.x) * t;
+                    gy = prev.y + (curr.y - prev.y) * t;
+                }
+                pts.push({
+                    x: (gx + 0.5) * cellSize,
+                    y: (gy + 0.5) * cellSize
+                });
+            }
+            return pts;
+        }
+
+        function drawSnake() {
+            if (!snake.length) return;
+            const pts = getInterpolatedPoints();
+
+            function traceBodyPath() {
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) {
+                    const prev = pts[i - 1];
+                    const curr = pts[i];
+                    const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+                    if (dist > cellSize * 1.8) {
+                        ctx.moveTo(curr.x, curr.y);
+                    } else {
+                        ctx.lineTo(curr.x, curr.y);
+                    }
+                }
+            }
+
+            const bodyWidth = cellSize * 0.58; // Sleeker, slightly slimmer snake body
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // 1. Soft shadow beneath continuous tube
+            ctx.save();
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)';
+            ctx.lineWidth = bodyWidth + 4;
+            ctx.translate(0, 2.5);
+            traceBodyPath();
+            ctx.stroke();
+            ctx.restore();
+
+            // 2. Dark emerald outline
+            ctx.strokeStyle = '#064e3b';
+            ctx.lineWidth = bodyWidth + 2.5;
+            traceBodyPath();
+            ctx.stroke();
+
+            // 3. Smooth gradient tubular body
+            const head = pts[0];
+            const tail = pts[pts.length - 1];
+            const bodyGrad = ctx.createLinearGradient(head.x, head.y, tail.x, tail.y);
+            bodyGrad.addColorStop(0, '#34d399');
+            bodyGrad.addColorStop(0.55, '#10b981');
+            bodyGrad.addColorStop(1, '#047857');
+            ctx.strokeStyle = bodyGrad;
+            ctx.lineWidth = bodyWidth;
+            traceBodyPath();
+            ctx.stroke();
+
+            // 4. Glossy highlight stripe along the back
+            ctx.strokeStyle = 'rgba(167, 243, 208, 0.45)';
+            ctx.lineWidth = bodyWidth * 0.28;
+            traceBodyPath();
+            ctx.stroke();
+
+            // 5. Rounded tapered tail tip
+            ctx.fillStyle = '#047857';
+            ctx.beginPath();
+            ctx.arc(tail.x, tail.y, bodyWidth * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 6. Cute Snake Head with Eyes, Nostrils & Tongue
+            const angle = Math.atan2(dir.y, dir.x);
+            const headLen = cellSize * 0.42;
+            const headWid = cellSize * 0.34;
+
+            ctx.save();
+            ctx.translate(head.x, head.y);
+            ctx.rotate(angle);
+
+            const showTongue = (Math.sin(tongueTimer * 2.6) > 0.34) && isRunning && !isPaused;
+            if (showTongue) {
+                const flick = Math.sin(tongueTimer * 26) * (cellSize * 0.06);
+                const tStart = headLen * 0.78;
+                const tLen = cellSize * 0.4 + flick;
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = Math.max(2, cellSize * 0.08);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(tStart, 0);
+                ctx.lineTo(tStart + tLen, 0);
+                ctx.moveTo(tStart + tLen, 0);
+                ctx.lineTo(tStart + tLen + cellSize * 0.14, -cellSize * 0.11);
+                ctx.moveTo(tStart + tLen, 0);
+                ctx.lineTo(tStart + tLen + cellSize * 0.14, cellSize * 0.11);
+                ctx.stroke();
+            }
+
+            // Head outline
+            ctx.fillStyle = '#064e3b';
+            ctx.beginPath();
+            ctx.ellipse(cellSize * 0.06, 0, headLen + 1.8, headWid + 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Head fill
+            ctx.fillStyle = '#34d399';
+            ctx.beginPath();
+            ctx.ellipse(cellSize * 0.06, 0, headLen, headWid, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Head shine
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+            ctx.beginPath();
+            ctx.ellipse(cellSize * 0.02, -headWid * 0.28, headLen * 0.45, headWid * 0.2, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Nostrils
+            ctx.fillStyle = '#064e3b';
+            ctx.beginPath();
+            ctx.arc(headLen * 0.72, -headWid * 0.26, cellSize * 0.045, 0, Math.PI * 2);
+            ctx.arc(headLen * 0.72, headWid * 0.26, cellSize * 0.045, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Expressive eyes
+            const eyeX = cellSize * 0.07;
+            const eyeY = headWid * 0.52;
+            const eyeR = cellSize * 0.15;
+            const pupilR = cellSize * 0.08;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(eyeX, -eyeY, eyeR, 0, Math.PI * 2);
+            ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(eyeX + eyeR * 0.35, -eyeY, pupilR, 0, Math.PI * 2);
+            ctx.arc(eyeX + eyeR * 0.35, eyeY, pupilR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(eyeX + eyeR * 0.48, -eyeY - pupilR * 0.35, pupilR * 0.36, 0, Math.PI * 2);
+            ctx.arc(eyeX + eyeR * 0.48, eyeY - pupilR * 0.35, pupilR * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt * 2.5;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, cellSize * 0.1 * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function draw(dt = 0) {
+            drawBoard();
+            drawApple();
+            drawSnake();
+            drawParticles(dt);
+        }
+
+        /* =========================================================
+           8. MAIN 60 FPS ANIMATION LOOP
+           ========================================================= */
+        function gameLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const dtSec = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            applePulse += dtSec;
+            tongueTimer += dtSec;
+
+            if (isRunning && !isPaused && !isGameOver) {
+                moveProgress += dtSec * currentSpeedCps;
+                while (moveProgress >= 1) {
+                    moveProgress -= 1;
+                    stepTick();
+                    if (isGameOver) break;
+                }
+            }
+
+            draw(dtSec);
+            requestAnimationFrame(gameLoop);
+        }
+
+        /* =========================================================
+           9. CONTROLS: PC KEYBOARD + MOBILE SWIPE & D-PAD
+           ========================================================= */
+        function queueDirection(newDirName) {
+            const map = {
+                up: { x: 0, y: -1 },
+                down: { x: 0, y: 1 },
+                left: { x: -1, y: 0 },
+                right: { x: 1, y: 0 }
+            };
+            const next = map[newDirName];
+            if (!next) return;
+
+            // Compare against the last queued direction (or current dir)
+            const last = inputQueue.length > 0 ? inputQueue[inputQueue.length - 1] : dir;
+
+            // Block identical direction and instant 180-degree reversal
+            if ((next.x === -last.x && next.y === -last.y) || (next.x === last.x && next.y === last.y)) {
+                return;
+            }
+
+            // Cap buffer to 2 clean upcoming turns to prevent tight unintentional self-looping
+            if (inputQueue.length < 2) {
+                inputQueue.push(next);
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            // Don't hijack typing inside name input fields
+            if (document.activeElement === playerNameInput || document.activeElement === modalNameInput) {
+                if (e.key === 'Enter' && document.activeElement === playerNameInput) {
+                    startGame();
+                }
+                return;
+            }
+
+            const key = e.key.toLowerCase();
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+                e.preventDefault();
+            }
+
+            if (key === 'arrowup' || key === 'w') queueDirection('up');
+            else if (key === 'arrowdown' || key === 's') queueDirection('down');
+            else if (key === 'arrowleft' || key === 'a') queueDirection('left');
+            else if (key === 'arrowright' || key === 'd') queueDirection('right');
+            else if (key === ' ' || key === 'p') togglePause();
+            else if (key === 'enter' && isGameOver) startGame();
+        });
+
+        document.querySelectorAll('[data-dir]').forEach(btn => {
+            const handleDir = (e) => {
+                if (e.type === 'pointerdown') {
+                    e.preventDefault();
+                }
+                ensureAudioContext();
+                queueDirection(btn.dataset.dir);
+            };
+            btn.addEventListener('pointerdown', handleDir);
+            btn.addEventListener('click', handleDir);
+        });
+
+        // Mobile swipe gestures on canvas
+        let touchStartX = 0;
+        let touchStartY = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (e.changedTouches.length > 0) {
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > 18 || Math.abs(dy) > 18) {
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        queueDirection(dx > 0 ? 'right' : 'left');
+                    } else {
+                        queueDirection(dy > 0 ? 'down' : 'up');
+                    }
+                }
+            }
+        }, { passive: true });
+
+        /* =========================================================
+           10. UI BUTTON EVENTS
+           ========================================================= */
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        restartTopBtn.addEventListener('click', startGame);
+        pauseBtn.addEventListener('click', togglePause);
+        resumeBtn.addEventListener('click', togglePause);
+
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            muteIcon.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        editNameBtn.addEventListener('click', () => {
+            modalNameInput.value = playerName;
+            nameModal.classList.remove('hidden');
+            modalNameInput.focus();
+        });
+        saveNameBtn.addEventListener('click', () => {
+            applyPlayerName(modalNameInput.value);
+            nameModal.classList.add('hidden');
+            if (localHighScore > 0 && isOnlineLeaderboardReady) {
+                submitHighScoreToLeaderboard(localHighScore);
+            }
+        });
+        cancelNameBtn.addEventListener('click', () => {
+            nameModal.classList.add('hidden');
+        });
+
+        /* =========================================================
+           11. BOOTSTRAP ON LOAD
+           ========================================================= */
+        function bootGame() {
+            resetGame();
+            resizeCanvas();
+            initFirebase();
+            requestAnimationFrame(gameLoop);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootGame);
+        } else {
+            bootGame();
+        }
+    </script>
+</body>
+</html>
